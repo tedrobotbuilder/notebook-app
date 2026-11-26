@@ -420,6 +420,16 @@
     if (!(await ensureSaved())) return;
     handleLoaded(await api.open('open'), 'open');
   }
+  async function cmdOpenRecent(p) {
+    if (!(await ensureSaved())) return;
+    handleLoaded(await api.openRecent(p), 'open');
+  }
+  async function cmdClose() {
+    if (!(await ensureSaved())) return;
+    clearDraft();
+    loadNotebook(blankNotebook(), null, false);
+    toast('Notebook closed');
+  }
   async function cmdImport() {
     handleLoaded(await api.open('import'), 'import');
   }
@@ -541,6 +551,20 @@
     markDirty();
     renderPages();
   }
+  function indentPage(sec, p, delta) {
+    const i = sec.pages.indexOf(p);
+    const max = i === 0 ? 0 : Math.min(3, (sec.pages[i - 1].level || 0) + 1);
+    const lvl = Math.max(0, Math.min(max, (p.level || 0) + delta));
+    if (lvl === (p.level || 0)) return;
+    p.level = lvl;
+    // keep the outline valid: a page can be at most one level deeper than the page before it
+    for (let k = i + 1; k < sec.pages.length; k++) {
+      const cap = (sec.pages[k - 1].level || 0) + 1;
+      if ((sec.pages[k].level || 0) > cap) sec.pages[k].level = cap;
+    }
+    markDirty();
+    renderPages();
+  }
   function movePageTo(srcId, targetId) {
     const sec = curSection();
     const src = sec.pages.find((p) => p.id === srcId);
@@ -568,6 +592,9 @@
     showMenu(e.clientX, e.clientY, [
       { label: 'Rename…', action: () => renamePage(p) },
       { label: 'Duplicate', action: () => duplicatePage(sec, p) },
+      '-',
+      { label: 'Indent (make sub-page)', action: () => indentPage(sec, p, 1), disabled: i === 0 || (p.level || 0) >= Math.min(3, (sec.pages[i - 1].level || 0) + 1) },
+      { label: 'Outdent', action: () => indentPage(sec, p, -1), disabled: !(p.level || 0) },
       '-',
       { label: 'Move up', action: () => movePageBy(sec, p, -1), disabled: i === 0 },
       { label: 'Move down', action: () => movePageBy(sec, p, 1), disabled: i === sec.pages.length - 1 },
@@ -857,7 +884,15 @@
     $('#add-page').addEventListener('click', addPage);
 
     document.addEventListener('mousedown', (e) => { if (!e.target.closest('#ctxmenu')) hideMenu(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideMenu(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideMenu();
+      // Alt+Shift+Right / Left: indent or outdent the current page (when not typing in a field)
+      if (e.altKey && e.shiftKey && !e.ctrlKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.target.closest('input, textarea')) {
+        const sec = curSection();
+        const p = sec && sec.pages.find((x) => x.id === state.pageId);
+        if (p) { e.preventDefault(); indentPage(sec, p, e.key === 'ArrowRight' ? 1 : -1); }
+      }
+    });
     window.addEventListener('blur', hideMenu);
     window.addEventListener('dragover', (e) => e.preventDefault());
     window.addEventListener('drop', (e) => { if (!editor.contains(e.target)) e.preventDefault(); });
@@ -868,11 +903,13 @@
       }
     });
 
-    api.onMenu((cmd) => {
+    api.onMenu((cmd, arg) => {
       switch (cmd) {
         case 'new': cmdNew(); break;
         case 'open': cmdOpen(); break;
         case 'import': cmdImport(); break;
+        case 'openRecent': cmdOpenRecent(arg); break;
+        case 'close': cmdClose(); break;
         case 'save': save(false); break;
         case 'saveAs': saveAs(); break;
         case 'exportPageHtml': doExport('page', 'html'); break;

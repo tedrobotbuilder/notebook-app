@@ -35,6 +35,8 @@ OneNote's `.one` format is a proprietary binary object store. This importer is *
 - Each OneNote page becomes its own page, **in OneNote's order, with its real title**; sub-pages are indented. Both desktop (2010+) and OneDrive/OneNote-app section files are read.
 - Kept: text formatting, lists, checkboxes, tables, hyperlinks, pictures. Not kept: ink drawings, file attachments (a placeholder with the name is left), and exact page layout (content is placed top to bottom).
 - Not supported: OneNote 2007 files and password-protected sections. If a file cannot be parsed, the old text-recovery fallback puts its content on one page and an import note says so.
+- File menu: Open recent (last 10 files), Close notebook (Ctrl+W).
+- Indent or outdent a page: right-click it in the page list (Indent / Outdent) or press Alt+Shift+Right / Left.
 - Tests against real files: `ONENOTE_SAMPLES=<folder of .one files> npm test`.
 - `.onepkg` files are unpacked with Windows' built-in `expand` (or `cabextract` elsewhere).
 - Your original files are only ever read, never modified. Edits are saved to `.nbk` files, **not** back into `.one` files.

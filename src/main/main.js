@@ -10,6 +10,33 @@ const approvedPaths = new Set(); // only paths the user picked in a dialog may b
 const backedUp = new Set();
 const OPENABLE = /\.(nbk|one|onepkg)$/i;
 
+// ---- recent files (stored in the app's own user-data folder) ----
+const MAX_RECENT = 10;
+let recent = [];
+const recentFile = () => path.join(app.getPath('userData'), 'recent.json');
+function loadRecent() {
+  try {
+    const d = JSON.parse(fs.readFileSync(recentFile(), 'utf8'));
+    recent = Array.isArray(d) ? d.filter((p) => typeof p === 'string' && OPENABLE.test(p)).slice(0, MAX_RECENT) : [];
+  } catch (_) { recent = []; }
+}
+function saveRecent() {
+  try { fs.writeFileSync(recentFile(), JSON.stringify(recent), 'utf8'); } catch (_) { /* best effort */ }
+}
+function addRecent(p) {
+  if (!OPENABLE.test(p)) return;
+  const key = path.resolve(p);
+  recent = [key, ...recent.filter((x) => x.toLowerCase() !== key.toLowerCase())].slice(0, MAX_RECENT);
+  saveRecent();
+  buildMenu();
+  try { app.addRecentDocument(key); } catch (_) { /* not supported everywhere */ }
+}
+function removeRecent(p) {
+  recent = recent.filter((x) => x !== p);
+  saveRecent();
+  buildMenu();
+}
+
 function send(channel, ...args) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
 }
@@ -21,10 +48,14 @@ async function loadPath(p, mode) {
       const text = await fs.promises.readFile(p, 'utf8');
       const data = JSON.parse(text);
       approvedPaths.add(p);
+      addRecent(p);
       return { kind: 'notebook', path: p, data };
     }
-    if (ext === '.one') return { kind: 'import', ...(await importOneFile(p)) };
-    if (ext === '.onepkg') return { kind: 'import', ...(await importOnepkg(p)) };
+    if (ext === '.one' || ext === '.onepkg') {
+      const res = ext === '.one' ? await importOneFile(p) : await importOnepkg(p);
+      if (mode === 'open') addRecent(p);
+      return { kind: 'import', ...res };
+    }
     return { error: 'Unsupported file type: ' + ext };
   } catch (err) {
     return { error: String(err && err.message ? err.message : err) };
@@ -55,6 +86,16 @@ function buildMenu() {
       submenu: [
         { label: 'New notebook', accelerator: 'CmdOrCtrl+N', click: cmd('new') },
         { label: 'Open…', accelerator: 'CmdOrCtrl+O', click: cmd('open') },
+        {
+          label: 'Open &recent',
+          enabled: recent.length > 0,
+          submenu: [
+            ...recent.map((p) => ({ label: path.basename(p), sublabel: p, toolTip: p, click: () => send('menu', 'openRecent', p) })),
+            { type: 'separator' },
+            { label: 'Clear recent list', click: () => { recent = []; saveRecent(); buildMenu(); } },
+          ],
+        },
+        { label: 'Close notebook', accelerator: 'CmdOrCtrl+W', click: cmd('close') },
         { label: 'Import OneNote file(s) into this notebook…', click: cmd('import') },
         { type: 'separator' },
         { label: 'Save', accelerator: 'CmdOrCtrl+S', click: cmd('save') },
@@ -145,6 +186,12 @@ ipcMain.handle('file:open', async (_e, mode) => {
   return loadPath(r.filePaths[0], mode);
 });
 
+ipcMain.handle('file:openRecent', async (_e, p) => {
+  if (typeof p !== 'string' || !recent.includes(p)) return { error: 'That file is not in the recent list.' };
+  if (!fs.existsSync(p)) { removeRecent(p); return { error: 'This file no longer exists and was removed from the recent list:\n' + p }; }
+  return loadPath(p, 'open');
+});
+
 ipcMain.handle('app:initial', async () => {
   const arg = process.argv.slice(1).find((a) => !a.startsWith('-') && OPENABLE.test(a) && fs.existsSync(a));
   return arg ? loadPath(path.resolve(arg), 'open') : null;
@@ -165,6 +212,7 @@ ipcMain.handle('file:saveAs', async (_e, suggested, json) => {
   const p = /\.nbk$/i.test(r.filePath) ? r.filePath : r.filePath + '.nbk';
   approvedPaths.add(p);
   const res = await writeFileSafe(p, json);
+  if (!res.error) addRecent(p);
   return res.error ? res : { ...res, path: p };
 });
 
@@ -197,6 +245,7 @@ ipcMain.on('app:confirm-close', () => {
 });
 
 app.whenReady().then(() => {
+  loadRecent();
   buildMenu();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) { allowClose = false; createWindow(); } });
