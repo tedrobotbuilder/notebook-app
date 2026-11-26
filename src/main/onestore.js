@@ -15,6 +15,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { parseSectionBuffer, UnsupportedFormatError } = require('./onenote-parser');
 
 // guidFileType of a OneNote section file {7B5C52E4-D88C-4DA7-AEB1-5378D02996D3}
 const GUID_ONE = Buffer.from('E4525C7B8CD8A74DAEB15378D02996D3', 'hex');
@@ -269,10 +270,36 @@ async function importOneFile(filePath) {
   const st = await fs.promises.stat(filePath);
   if (st.size > MAX_FILE_BYTES) throw new Error('File is larger than the 1 GB import limit.');
   const buf = await fs.promises.readFile(filePath);
-  const name = path.basename(filePath).replace(/\.one$/i, '');
-  const r = importOneBuffer(buf, path.basename(filePath));
-  r.name = name;
-  return { sections: [toSection(r)], warnings: r.warnings.map((w) => name + ': ' + w), stats: r.stats };
+  const base = path.basename(filePath);
+  const name = base.replace(/\.one$/i, '');
+  const warnings = [];
+  try {
+    const r = parseSectionBuffer(buf);
+    if (!r.pages.length) throw new Error('The section contains no pages.');
+    const now = Date.now();
+    const pages = r.pages.map((p) => ({
+      id: crypto.randomUUID(),
+      title: p.title,
+      level: p.level || 0,
+      html: p.html,
+      created: p.created || p.modified || now,
+      modified: p.modified || p.created || now,
+    }));
+    for (const w of r.warnings) warnings.push(name + ': ' + w);
+    if (r.skippedDeleted) warnings.push(name + ': ' + r.skippedDeleted + ' deleted page(s) were skipped.');
+    return {
+      sections: [{ id: crypto.randomUUID(), name, color: r.color || '#7b83eb', pages }],
+      warnings,
+      stats: { pages: pages.length },
+    };
+  } catch (err) {
+    const why = err instanceof UnsupportedFormatError ? 'unsupported file format' : err.message;
+    const r = importOneBuffer(buf, base);
+    r.name = name;
+    warnings.push(name + ': Pages could not be separated (' + why + '). Raw text and images were recovered into one page instead.');
+    for (const w of r.warnings) warnings.push(name + ': ' + w);
+    return { sections: [toSection(r)], warnings, stats: r.stats };
+  }
 }
 
 function listOneFiles(dir) {

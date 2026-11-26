@@ -67,6 +67,7 @@
           html: typeof p.html === 'string' ? p.html : '',
           created: Number(p.created) || now(),
           modified: Number(p.modified) || now(),
+          level: Math.max(0, Math.min(3, Number(p.level) | 0)),
         });
       }
       if (!sec.pages.length) sec.pages.push(newPage());
@@ -182,6 +183,7 @@
       const li = document.createElement('li');
       li.dataset.id = p.id;
       li.draggable = true;
+      if (p.level) li.style.paddingLeft = (12 + p.level * 18) + 'px';
       if (p.id === state.pageId) li.classList.add('active');
       const t = document.createElement('div');
       t.className = 'p-title';
@@ -375,7 +377,7 @@
   async function showImportSummary(r) {
     const pages = r.sections.reduce((n, s) => n + s.pages.length, 0);
     let msg = 'Imported ' + r.sections.length + ' section(s) (' + pages + ' page(s)).\n\n' +
-      'Text and pictures were recovered from the OneNote file. Page layout, ink, tags, formatting and the original page structure are not preserved, so please review and tidy the result. Your original file was not changed.';
+      'Pages were imported separately, in their original order, with their titles and sub-page levels. Text, tables, pictures, lists and checkboxes are kept; ink drawings, attachments and exact page layout are not. Your original file was not changed.';
     if (r.warnings && r.warnings.length) msg += '\n\nNotes:\n• ' + r.warnings.join('\n• ');
     await choose('OneNote import', msg, [{ label: 'OK', value: 'ok', primary: true }]);
   }

@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/importer.test.js",
+    "test": "node test/importer.test.js && node test/real-files.test.js",
     "dist": "electron-builder --win nsis portable"
   },
   "build": {

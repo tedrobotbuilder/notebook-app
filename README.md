@@ -32,8 +32,10 @@ Output appears in `dist/` (NSIS installer + portable exe).
 
 OneNote's `.one` format is a proprietary binary object store. This importer is **best-effort**:
 
-- It recovers **text** (by locating length-prefixed strings) and **embedded PNG/JPEG images**.
-- It does **not** recover page boundaries/titles, layout, ink, tags, tables, or formatting. Everything from one file lands on a single "Recovered content" page, in approximate file order. Earlier revisions of edited text can show up; exact duplicates are removed.
+- Each OneNote page becomes its own page, **in OneNote's order, with its real title**; sub-pages are indented. Both desktop (2010+) and OneDrive/OneNote-app section files are read.
+- Kept: text formatting, lists, checkboxes, tables, hyperlinks, pictures. Not kept: ink drawings, file attachments (a placeholder with the name is left), and exact page layout (content is placed top to bottom).
+- Not supported: OneNote 2007 files and password-protected sections. If a file cannot be parsed, the old text-recovery fallback puts its content on one page and an import note says so.
+- Tests against real files: `ONENOTE_SAMPLES=<folder of .one files> npm test`.
 - `.onepkg` files are unpacked with Windows' built-in `expand` (or `cabextract` elsewhere).
 - Your original files are only ever read, never modified. Edits are saved to `.nbk` files, **not** back into `.one` files.
 - It has been tested against synthetic data only; results on real notebooks will vary. Password-protected sections are not supported.
