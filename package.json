@@ -1,0 +1,38 @@
+{
+  "name": "standalone-notebook",
+  "productName": "Notebook",
+  "version": "1.0.0",
+  "description": "Standalone OneNote-style notebook editor with safe .one / .onepkg import",
+  "main": "src/main/main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/importer.test.js",
+    "dist": "electron-builder --win nsis portable"
+  },
+  "build": {
+    "appId": "local.standalone.notebook",
+    "productName": "Notebook",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "nbk",
+        "name": "Notebook",
+        "role": "Editor"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

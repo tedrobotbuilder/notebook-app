@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notebook</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <input id="notebook-title" type="text" spellcheck="false" title="Notebook name" aria-label="Notebook name">
+    <span id="save-state"></span>
+    <input id="search" type="search" placeholder="Search notebook (Ctrl+F)" aria-label="Search notebook">
+  </header>
+
+  <nav id="sections">
+    <div id="section-tabs" role="tablist"></div>
+    <button id="add-section" title="New section (Ctrl+Alt+T)" aria-label="New section">+</button>
+  </nav>
+
+  <div id="body">
+    <main id="editor-pane">
+      <div id="toolbar">
+        <button data-cmd="undo" title="Undo (Ctrl+Z)">&#8630;</button>
+        <button data-cmd="redo" title="Redo (Ctrl+Y)">&#8631;</button>
+        <span class="sep"></span>
+        <select id="block-select" title="Paragraph style">
+          <option value="p">Normal</option>
+          <option value="h1">Heading 1</option>
+          <option value="h2">Heading 2</option>
+          <option value="h3">Heading 3</option>
+          <option value="blockquote">Quote</option>
+          <option value="pre">Code</option>
+        </select>
+        <span class="sep"></span>
+        <button data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+        <button data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+        <button data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+        <button data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+        <button data-cmd="subscript" title="Subscript">x<sub>2</sub></button>
+        <button data-cmd="superscript" title="Superscript">x<sup>2</sup></button>
+        <button data-cmd="highlight" title="Highlight" class="hl">ab</button>
+        <select id="color-select" title="Text colour">
+          <option value="">Colour…</option>
+          <option value="#000000">Black</option>
+          <option value="#d13438">Red</option>
+          <option value="#f7630c">Orange</option>
+          <option value="#107c10">Green</option>
+          <option value="#0078d4">Blue</option>
+          <option value="#7719aa">Purple</option>
+          <option value="#69797e">Grey</option>
+        </select>
+        <button data-cmd="removeFormat" title="Clear formatting">&#9003;</button>
+        <span class="sep"></span>
+        <button data-cmd="insertUnorderedList" title="Bulleted list">&#8226;&#8801;</button>
+        <button data-cmd="insertOrderedList" title="Numbered list">1.&#8801;</button>
+        <button data-cmd="todo" title="To-do checkbox">&#9745;</button>
+        <button data-cmd="outdent" title="Decrease indent">&#8676;</button>
+        <button data-cmd="indent" title="Increase indent">&#8677;</button>
+        <button data-cmd="justifyLeft" title="Align left">&#8676;&#8801;</button>
+        <button data-cmd="justifyCenter" title="Centre">&#8801;</button>
+        <span class="sep"></span>
+        <button data-cmd="link" title="Insert link">Link</button>
+        <button data-cmd="image" title="Insert picture">Picture</button>
+        <button data-cmd="table" title="Insert table">Table</button>
+        <button data-cmd="hr" title="Horizontal line">&#8212;</button>
+        <button data-cmd="date" title="Insert date and time">Date</button>
+        <span id="table-tools" hidden>
+          <span class="sep"></span>
+          <button data-cmd="rowAdd" title="Add row below">+Row</button>
+          <button data-cmd="colAdd" title="Add column right">+Col</button>
+          <button data-cmd="rowDel" title="Delete row">&minus;Row</button>
+          <button data-cmd="colDel" title="Delete column">&minus;Col</button>
+          <button data-cmd="tableDel" title="Delete table">&minus;Table</button>
+        </span>
+      </div>
+      <div id="page-scroll">
+        <div id="page-card">
+          <input id="page-title" type="text" placeholder="Untitled page" aria-label="Page title">
+          <div id="page-date"></div>
+          <div id="editor" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Page content"></div>
+        </div>
+      </div>
+    </main>
+
+    <aside id="pages-pane">
+      <div id="pages-head"><button id="add-page" title="New page (Ctrl+Alt+N)">+ Add page</button></div>
+      <ul id="page-list"></ul>
+    </aside>
+  </div>
+  <div id="toast" hidden></div>
+</div>
+
+<dialog id="dlg">
+  <h3 id="dlg-title"></h3>
+  <div id="dlg-body"></div>
+  <div id="dlg-foot"></div>
+</dialog>
+<div id="ctxmenu" hidden></div>
+<input type="file" id="img-input" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
+
+<script src="sanitize.js"></script>
+<script src="export.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
