@@ -1,4 +1,5 @@
 'use strict';
+const Ink = require('./ink');
 /**
  * Structured parser for OneNote 2010+ section files (.one), implementing the
  * MS-ONESTORE "revision store" container and the MS-ONE object model.
@@ -55,6 +56,10 @@ const P = {
   SectionDisplayName: K(0x1C00349B), SectionColor: K(0x14001CBE),
   NoteTagStates: K(0x40003489), NoteTagShape: K(0x10003464), NoteTagCompleted: K(0x1400346F),
   NoteTagDefinitionOid: K(0x20003488),
+  InkData: K(0x20003415), InkStrokes: K(0x24003416), InkBoundingBox: K(0x1C003418), InkPath: K(0x1C00340B),
+  InkStrokeProperties: K(0x20003409), InkDimensions: K(0x1C00340A), InkPenTip: K(0x0C003412),
+  InkTransparency: K(0x0C003414), InkHeight: K(0x1400340C), InkWidth: K(0x1400340D), InkColor: K(0x1400340F),
+  InkScalingX: K(0x14001C46), InkScalingY: K(0x14001C47),
 };
 
 // ---------------------------------------------------------------- low-level helpers
@@ -1061,7 +1066,7 @@ class Renderer {
         case J.ImageNode: html += this.renderImage(cid); break;
         case J.TableNode: html += this.renderTable(cid); break;
         case J.EmbeddedFileNode: html += this.renderEmbeddedFile(cid); break;
-        case J.InkContainer: this.stats.ink++; this.warnings.add('Handwriting / ink drawings are not imported.'); html += '<p><em>[Ink drawing — not imported]</em></p>'; break;
+        case J.InkContainer: html += this.renderInk([cid]); break;
         default: break;
       }
     }
@@ -1103,6 +1108,55 @@ class Renderer {
     }
     closeList();
     return html;
+  }
+
+
+  // ---- ink: collect strokes (in ink units, relative to the page) and draw them into a PNG ----
+  collectInk(id, ox, oy, out, depth) {
+    const o = this.obj(id);
+    if (!o || depth > 16) return;
+    const HALF_INCH = 1270; // ink units (0.01 mm) in a half inch, the unit of layout offsets
+    const px = ox + (f32(o, P.OffsetFromParentHoriz) || 0) * HALF_INCH;
+    const py = oy + (f32(o, P.OffsetFromParentVert) || 0) * HALF_INCH;
+    const dataId = objRef(o, P.InkData);
+    const data = dataId && this.obj(dataId);
+    if (data) {
+      const sx = f32(o, P.InkScalingX) || 1;
+      const sy = f32(o, P.InkScalingY) || 1;
+      for (const sid of objRefs(data, P.InkStrokes) || []) {
+        const st = this.obj(sid);
+        if (!st) continue;
+        try {
+          const props = this.obj(objRef(st, P.InkStrokeProperties));
+          if (!props) continue;
+          const dims = Ink.dimensionIndexes(vec(props, P.InkDimensions));
+          const pts = Ink.strokePoints(vec(st, P.InkPath), dims, sx, sy);
+          if (!pts.length) continue;
+          const w = f32(props, P.InkWidth);
+          const h = f32(props, P.InkHeight);
+          const pen = num(props, P.InkPenTip);
+          const tr = num(props, P.InkTransparency);
+          const width = Math.max(w || 0, h || 0) || 100;
+          let alpha = 1;
+          if (pen === 1) alpha = 0.4; // highlighter
+          else if (tr !== null && tr > 0 && tr < 255) alpha = 1 - tr / 255;
+          out.push({ pts: pts.map(([x, y]) => [x + px, y + py]), width, color: Ink.colorRefToRgb(num(props, P.InkColor)), alpha });
+        } catch (_) { /* skip a damaged stroke */ }
+      }
+    }
+    for (const cid of objRefs(o, P.ContentChildNodes) || []) this.collectInk(cid, px, py, out, depth + 1);
+  }
+
+  /** Draws the given ink containers (one drawing) as a PNG picture. Returns HTML. */
+  renderInk(ids) {
+    this.stats.ink += ids.length;
+    const strokes = [];
+    for (const id of ids) this.collectInk(id, 0, 0, strokes, 0);
+    let img = null;
+    try { img = Ink.renderStrokes(strokes); } catch (_) { img = null; }
+    if (!img) { this.warnings.add('Some ink drawings could not be drawn.'); return ''; }
+    this.stats.inkImages = (this.stats.inkImages || 0) + 1;
+    return '<p><img src="data:image/png;base64,' + img.png.toString('base64') + '" alt="Ink drawing" style="width:' + Math.min(img.cssW, 900) + 'px"></p>';
   }
 
   firstText(outlineId) {
@@ -1152,12 +1206,19 @@ function parsePage(store, space, warnings) {
   items.sort((a, b) => ((a.v ?? 0) - (b.v ?? 0)) || ((a.h ?? 0) - (b.h ?? 0)) || (a.i - b.i));
 
   let html = '';
-  for (const it of items) {
+  for (let n = 0; n < items.length; n++) {
+    const it = items[n];
+    if (it.o.jcid === J.InkContainer) {
+      // consecutive ink objects form one drawing so their positions relative to each other are kept
+      const run = [it.id];
+      while (n + 1 < items.length && items[n + 1].o.jcid === J.InkContainer) run.push(items[++n].id);
+      html += r.renderInk(run);
+      continue;
+    }
     switch (it.o.jcid) {
       case J.OutlineNode: html += r.renderItems(objRefs(it.o, P.ElementChildNodes) || [], 0); break;
       case J.ImageNode: html += r.renderImage(it.id); break;
       case J.EmbeddedFileNode: html += r.renderEmbeddedFile(it.id); break;
-      case J.InkContainer: r.stats.ink++; warnings.add('Handwriting / ink drawings are not imported.'); html += '<p><em>[Ink drawing — not imported]</em></p>'; break;
       default: break;
     }
   }

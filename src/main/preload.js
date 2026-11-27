@@ -12,5 +12,6 @@ contextBridge.exposeInMainWorld('api', {
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
   confirmClose: () => ipcRenderer.send('app:confirm-close'),
   onRequestClose: (cb) => ipcRenderer.on('app:request-close', () => cb()),
+  onBusy: (cb) => ipcRenderer.on('app:busy', (_e, text) => cb(text)),
   onMenu: (cb) => ipcRenderer.on('menu', (_e, cmd, arg) => cb(cmd, arg)),
 });

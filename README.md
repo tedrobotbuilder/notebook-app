@@ -33,7 +33,8 @@ Output appears in `dist/` (NSIS installer + portable exe).
 OneNote's `.one` format is a proprietary binary object store. This importer is **best-effort**:
 
 - Each OneNote page becomes its own page, **in OneNote's order, with its real title**; sub-pages are indented. Both desktop (2010+) and OneDrive/OneNote-app section files are read.
-- Kept: text formatting, lists, checkboxes, tables, hyperlinks, pictures. Not kept: ink drawings, file attachments (a placeholder with the name is left), and exact page layout (content is placed top to bottom).
+- Kept: text formatting, lists, checkboxes, tables, hyperlinks, pictures. Ink (handwriting and drawings) is drawn as pictures, so it is no longer editable as strokes. Not kept: file attachments (a placeholder with the name is left), and exact page layout (content is placed top to bottom).
+- Large files: imports run in the background with a progress overlay; big pictures are shrunk and, if a notebook still carries more than ~160 MB of pictures, the largest are left out (with a note). Import errors are logged to import-errors.log in the app data folder.
 - Not supported: OneNote 2007 files and password-protected sections. If a file cannot be parsed, the old text-recovery fallback puts its content on one page and an import note says so.
 - File menu: Open recent (last 10 files), Close notebook (Ctrl+W).
 - Export (File > Export page / section / notebook as): Word (.docx), PDF, Excel (.xlsx), plain text (.txt), HTML, Markdown. Word/Excel/text keep headings, formatting, lists, tables, links and pictures; Excel puts each page on its own sheet, with a Contents sheet for sections and notebooks.

@@ -1,10 +1,11 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { importOneFile, importOnepkg } = require('./onestore');
 const { buildDocx, buildXlsx } = require('./exporters');
 const os = require('os');
+const { Worker } = require('worker_threads');
+const { shrinkHtml, applyBudget } = require('./imagebudget');
 
 let win = null;
 let allowClose = false;
@@ -43,6 +44,57 @@ function send(channel, ...args) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
 }
 
+// ---- importing OneNote files (in a worker thread, so the window stays responsive) ----
+function resizeImage(mime, data, maxDim) {
+  const img = nativeImage.createFromBuffer(data);
+  if (img.isEmpty()) return null;
+  const { width, height } = img.getSize();
+  const scale = Math.min(1, maxDim / Math.max(width, height));
+  const out = scale < 1 ? img.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'better' }) : img;
+  if (/png/i.test(mime)) {
+    const png = out.toPNG();
+    const jpg = out.toJPEG(80);
+    // PNG keeps transparency; use JPEG only when it is much smaller (photos), otherwise stay lossless
+    return png.length > jpg.length * 3 ? { mime: 'image/jpeg', data: jpg } : { mime: 'image/png', data: png };
+  }
+  return { mime: 'image/jpeg', data: out.toJPEG(80) };
+}
+
+function logImportError(file, err, stack) {
+  try {
+    const f = path.join(app.getPath('userData'), 'import-errors.log');
+    fs.appendFileSync(f, new Date().toISOString() + '  ' + file + '\n  ' + err + '\n' + (stack || '') + '\n\n', 'utf8');
+  } catch (_) { /* best effort */ }
+}
+
+function runImport(file, ext) {
+  send('app:busy', 'Importing ' + path.basename(file) + '… large files can take a minute or two.');
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, 'import-worker.js'), {
+      workerData: { file, ext },
+      resourceLimits: { maxOldGenerationSizeMb: 4096 },
+    });
+    let done = false;
+    const finish = (fn, v) => { if (!done) { done = true; send('app:busy', null); fn(v); } };
+    worker.on('message', (msg) => {
+      if (!msg.ok) { logImportError(file, msg.error, msg.stack); return finish(reject, new Error(msg.error)); }
+      try {
+        const res = msg.res;
+        const stats = { shrunk: 0, savedBytes: 0 };
+        const all = [];
+        for (const s of res.sections) for (const pg of s.pages) { pg.html = shrinkHtml(pg.html, resizeImage, stats); all.push(pg); }
+        const omitted = applyBudget(all, 0, stats);
+        res.warnings = res.warnings || [];
+        if (omitted) res.warnings.push(path.basename(file) + ': ' + omitted + ' very large picture(s) were left out to keep the notebook loadable.');
+        if (stats.shrunk) res.warnings.push(path.basename(file) + ': ' + stats.shrunk + ' large picture(s) were reduced in size.');
+        finish(resolve, res);
+      } catch (err) { finish(reject, err); }
+    });
+    worker.on('error', (err) => { logImportError(file, err.message, err.stack); finish(reject, err); });
+    worker.on('exit', (code) => { if (!done) finish(reject, new Error('The import stopped unexpectedly (code ' + code + '). The file may be too large.')); });
+  });
+}
+
 async function loadPath(p, mode) {
   try {
     const ext = path.extname(p).toLowerCase();
@@ -54,7 +106,7 @@ async function loadPath(p, mode) {
       return { kind: 'notebook', path: p, data };
     }
     if (ext === '.one' || ext === '.onepkg') {
-      const res = ext === '.one' ? await importOneFile(p) : await importOnepkg(p);
+      const res = await runImport(p, ext);
       if (mode === 'open') addRecent(p);
       return { kind: 'import', ...res };
     }

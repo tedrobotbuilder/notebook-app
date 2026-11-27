@@ -377,7 +377,7 @@
   async function showImportSummary(r) {
     const pages = r.sections.reduce((n, s) => n + s.pages.length, 0);
     let msg = 'Imported ' + r.sections.length + ' section(s) (' + pages + ' page(s)).\n\n' +
-      'Pages were imported separately, in their original order, with their titles and sub-page levels. Text, tables, pictures, lists and checkboxes are kept; ink drawings, attachments and exact page layout are not. Your original file was not changed.';
+      'Pages were imported separately, in their original order, with their titles and sub-page levels. Text, tables, pictures, lists and checkboxes are kept; attachments and exact page layout are not (handwriting and drawings are converted to pictures). Your original file was not changed.';
     if (r.warnings && r.warnings.length) msg += '\n\nNotes:\n• ' + r.warnings.join('\n• ');
     await choose('OneNote import', msg, [{ label: 'OK', value: 'ok', primary: true }]);
   }
@@ -928,6 +928,11 @@
       }
     });
 
+    api.onBusy((text) => {
+      const el = $('#busy');
+      $('#busy-text').textContent = text || '';
+      el.hidden = !text;
+    });
     api.onMenu((cmd, arg) => {
       switch (cmd) {
         case 'new': cmdNew(); break;

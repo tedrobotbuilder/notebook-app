@@ -21,6 +21,9 @@ const { parseSectionBuffer, UnsupportedFormatError } = require('./onenote-parser
 const GUID_ONE = Buffer.from('E4525C7B8CD8A74DAEB15378D02996D3', 'hex');
 const MAX_FILE_BYTES = 1024 * 1024 * 1024; // 1 GB safety cap
 const MAX_IMAGES = 300;
+const MAX_CARVED_IMAGE = 8 * 1024 * 1024;
+const MAX_CARVED_TOTAL = 60 * 1024 * 1024;
+const MAX_CARVED_PARAGRAPHS = 20000;
 
 const NOISE_EXACT = new Set([
   'calibri', 'calibri light', 'segoe ui', 'segoe print', 'arial', 'times new roman', 'cambria',
@@ -215,13 +218,16 @@ function recoverImages(buf) {
   const imgs = carvePngs(buf).concat(carveJpegs(buf)).sort((a, b) => a.pos - b.pos);
   const seen = new Set();
   const out = [];
+  let total = 0;
   for (const im of imgs) {
-    if (im.data.length < 60 || im.data.length > 40 * 1024 * 1024) continue;
+    if (im.data.length < 60) continue;
+    if (im.data.length > MAX_CARVED_IMAGE || total + im.data.length > MAX_CARVED_TOTAL) { out.truncated = true; continue; }
     const h = crypto.createHash('sha1').update(im.data).digest('hex');
     if (seen.has(h)) continue;
     seen.add(h);
     out.push(im);
-    if (out.length >= MAX_IMAGES) break;
+    total += im.data.length;
+    if (out.length >= MAX_IMAGES) { out.truncated = true; break; }
   }
   return out;
 }
@@ -234,8 +240,13 @@ function importOneBuffer(buf, name) {
   if (!buf.subarray(0, 16).equals(GUID_ONE)) {
     warnings.push('The file header does not look like a OneNote 2010+ section file (it may be an older OneNote 2007 file, a notebook table of contents, or a different file type). Recovered content may be incomplete or wrong.');
   }
-  const texts = recoverText(buf);
+  let texts = recoverText(buf);
   const images = recoverImages(buf);
+  if (texts.length > MAX_CARVED_PARAGRAPHS) {
+    warnings.push('Only the first ' + MAX_CARVED_PARAGRAPHS + ' recovered text fragments were kept.');
+    texts = texts.slice(0, MAX_CARVED_PARAGRAPHS);
+  }
+  if (images.truncated) warnings.push('This file holds more or larger pictures than can be loaded at once; some pictures were left out.');
 
   let html = '<p><em>Recovered automatically from “' + esc(name) + '”. Text and images were extracted; page layout, ink, tags and formatting were not. Order may differ from the original, and earlier revisions of edited text may appear. Tidy up as needed.</em></p>';
   for (const t of texts) {
