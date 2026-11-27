@@ -9,8 +9,15 @@
     'blockquote{border-left:3px solid #bbb;margin-left:0;padding-left:1rem;color:#555}pre{background:#f4f4f4;padding:.6rem;overflow:auto}' +
     'section.sec{margin-top:3rem;border-top:4px solid #7719aa;padding-top:1rem}article{margin:2rem 0;padding-bottom:1rem;border-bottom:1px solid #ddd}';
 
-  function doc(title, body) {
-    return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + CSS + '</style></head><body>\n' + body + '\n</body></html>\n';
+  // Extra rules for PDF output: full-width text, every page starts on a new sheet, no stray breaks inside rows/images.
+  const PRINT_CSS = 'body{max-width:none;margin:0;padding:0;font-size:11pt}article{border-bottom:0;margin:0;padding:0}.pg{break-before:page}.sec>.pg:first-of-type{break-before:auto}' +
+    'section.sec{break-before:page;margin-top:0;border-top:0;padding-top:0}' +
+    'h1.page{font-size:18pt;margin-top:0}tr,img{break-inside:avoid}h1,h2,h3{break-after:avoid}pre{white-space:pre-wrap}' +
+    'a{color:#0563c1}.toc a{text-decoration:none}';
+  const PRINT_CSP = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'">';
+
+  function doc(title, body, print) {
+    return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">' + (print ? PRINT_CSP : '') + '<title>' + esc(title) + '</title><style>' + CSS + (print ? PRINT_CSS : '') + '</style></head><body>\n' + body + '\n</body></html>\n';
   }
 
   function pageBlock(page, tag) {
@@ -18,24 +25,24 @@
       esc(new Date(page.modified || Date.now()).toLocaleString()) + '</div>' + Sanitize.html(page.html) + '</article>';
   }
 
-  function pageHtml(page) {
-    return doc(page.title || 'Page', pageBlock(page));
+  function pageHtml(page, opts) {
+    return doc(page.title || 'Page', pageBlock(page), opts && opts.print);
   }
 
-  function notebookHtml(nb) {
-    let toc = '<h1>' + esc(nb.title) + '</h1><ul>';
+  function notebookHtml(nb, opts) {
+    let toc = '<h1>' + esc(nb.title) + '</h1><ul class="toc">';
     let body = '';
     nb.sections.forEach((s, si) => {
       toc += '<li><a href="#s' + si + '">' + esc(s.name) + '</a><ul>';
       body += '<section class="sec" id="s' + si + '"><h2>' + esc(s.name) + '</h2>';
       s.pages.forEach((p, pi) => {
         toc += '<li><a href="#p' + si + '-' + pi + '">' + esc(p.title || 'Untitled page') + '</a></li>';
-        body += '<div id="p' + si + '-' + pi + '">' + pageBlock(p) + '</div>';
+        body += '<div class="pg" id="p' + si + '-' + pi + '">' + pageBlock(p) + '</div>';
       });
       toc += '</ul></li>';
       body += '</section>';
     });
-    return doc(nb.title, toc + '</ul>' + body);
+    return doc(nb.title, toc + '</ul>' + body, opts && opts.print);
   }
 
   // ---------- HTML -> Markdown ----------

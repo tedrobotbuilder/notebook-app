@@ -25,7 +25,7 @@ Output appears in `dist/` (NSIS installer + portable exe).
 - **File > Open…** opens a `.nbk` notebook or imports a OneNote `.one` / `.onepkg`.
 - **File > Import OneNote file(s) into this notebook…** adds imported sections to the current notebook.
 - **Ctrl+S** saves as `.nbk` (JSON). After the first save, edits autosave and a `.bak` of the pre-session file is kept.
-- Export a page or the whole notebook to HTML or Markdown from the File menu.
+- Export a page, section or the whole notebook from the File menu (see below).
 - Ctrl+F searches every page in the notebook.
 
 ## What the OneNote import does — and does not — do
@@ -36,6 +36,7 @@ OneNote's `.one` format is a proprietary binary object store. This importer is *
 - Kept: text formatting, lists, checkboxes, tables, hyperlinks, pictures. Not kept: ink drawings, file attachments (a placeholder with the name is left), and exact page layout (content is placed top to bottom).
 - Not supported: OneNote 2007 files and password-protected sections. If a file cannot be parsed, the old text-recovery fallback puts its content on one page and an import note says so.
 - File menu: Open recent (last 10 files), Close notebook (Ctrl+W).
+- Export (File > Export page / section / notebook as): Word (.docx), PDF, Excel (.xlsx), plain text (.txt), HTML, Markdown. Word/Excel/text keep headings, formatting, lists, tables, links and pictures; Excel puts each page on its own sheet, with a Contents sheet for sections and notebooks.
 - Indent or outdent a page: right-click it in the page list (Indent / Outdent) or press Alt+Shift+Right / Left.
 - Tests against real files: `ONENOTE_SAMPLES=<folder of .one files> npm test`.
 - `.onepkg` files are unpacked with Windows' built-in `expand` (or `cabextract` elsewhere).

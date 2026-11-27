@@ -3,6 +3,8 @@ const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron')
 const path = require('path');
 const fs = require('fs');
 const { importOneFile, importOnepkg } = require('./onestore');
+const { buildDocx, buildXlsx } = require('./exporters');
+const os = require('os');
 
 let win = null;
 let allowClose = false;
@@ -78,6 +80,14 @@ async function writeFileSafe(p, text) {
   }
 }
 
+const EXPORT_FORMATS = [
+  ['docx', 'Word document (.docx)'], ['pdf', 'PDF (.pdf)'], ['xlsx', 'Excel workbook (.xlsx)'],
+  ['txt', 'Plain text (.txt)'], ['html', 'HTML (.html)'], ['md', 'Markdown (.md)'],
+];
+function exportItems(scope) {
+  return EXPORT_FORMATS.map(([fmt, label]) => ({ label, click: () => send('menu', 'export', scope + ':' + fmt) }));
+}
+
 function buildMenu() {
   const cmd = (c) => () => send('menu', c);
   const template = [
@@ -101,10 +111,9 @@ function buildMenu() {
         { label: 'Save', accelerator: 'CmdOrCtrl+S', click: cmd('save') },
         { label: 'Save as…', accelerator: 'CmdOrCtrl+Shift+S', click: cmd('saveAs') },
         { type: 'separator' },
-        { label: 'Export page as HTML…', click: cmd('exportPageHtml') },
-        { label: 'Export page as Markdown…', click: cmd('exportPageMd') },
-        { label: 'Export notebook as HTML…', click: cmd('exportNbHtml') },
-        { label: 'Export notebook as Markdown…', click: cmd('exportNbMd') },
+        { label: 'Export page as', submenu: exportItems('page') },
+        { label: 'Export section as', submenu: exportItems('section') },
+        { label: 'Export notebook as', submenu: exportItems('notebook') },
         { type: 'separator' },
         { role: 'quit' },
       ],
@@ -229,6 +238,62 @@ ipcMain.handle('file:export', async (_e, suggested, ext, content) => {
     return { ok: true, path: r.filePath };
   } catch (err) {
     return { error: String(err.message || err) };
+  }
+});
+
+async function askExportPath(suggested, ext, label) {
+  const base = String(suggested || 'Export').replace(/[\\/:*?"<>|]+/g, '_');
+  const r = await dialog.showSaveDialog(win, {
+    defaultPath: new RegExp('\\.' + ext + '$', 'i').test(base) ? base : base + '.' + ext,
+    filters: [{ name: label, extensions: [ext] }],
+  });
+  return r.canceled || !r.filePath ? null : r.filePath;
+}
+
+async function htmlToPdf(html) {
+  const tmp = path.join(os.tmpdir(), 'notebook-export-' + process.pid + '-' + Date.now() + '.html');
+  await fs.promises.writeFile(tmp, html, 'utf8');
+  const w = new BrowserWindow({
+    show: false,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, webSecurity: true },
+  });
+  try {
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e) => e.preventDefault());
+    await w.loadFile(tmp);
+    return await w.webContents.printToPDF({
+      printBackground: true,
+      pageSize: app.getLocale().toLowerCase().startsWith('en-us') ? 'Letter' : 'A4',
+      margins: { top: 0.7, bottom: 0.7, left: 0.7, right: 0.7 },
+      displayHeaderFooter: true,
+      headerTemplate: '<span></span>',
+      footerTemplate: '<div style="width:100%;font-size:8px;color:#777;text-align:center"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+    });
+  } finally {
+    if (!w.isDestroyed()) w.destroy();
+    fs.promises.unlink(tmp).catch(() => {});
+  }
+}
+
+ipcMain.handle('export:binary', async (_e, kind, suggested, payload) => {
+  try {
+    if (kind === 'docx' || kind === 'xlsx') {
+      const file = await askExportPath(suggested, kind, kind === 'docx' ? 'Word document' : 'Excel workbook');
+      if (!file) return { canceled: true };
+      const buf = kind === 'docx' ? await buildDocx(payload) : await buildXlsx(payload);
+      await fs.promises.writeFile(file, buf);
+      return { ok: true, path: file };
+    }
+    if (kind === 'pdf') {
+      if (typeof payload !== 'string') throw new Error('Invalid export request.');
+      const file = await askExportPath(suggested, 'pdf', 'PDF');
+      if (!file) return { canceled: true };
+      await fs.promises.writeFile(file, await htmlToPdf(payload));
+      return { ok: true, path: file };
+    }
+    return { error: 'Unsupported export format.' };
+  } catch (err) {
+    return { error: String(err && err.message ? err.message : err) };
   }
 });
 

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   getInitial: () => ipcRenderer.invoke('app:initial'),
   save: (filePath, json) => ipcRenderer.invoke('file:save', filePath, json),
   saveAs: (suggestedName, json) => ipcRenderer.invoke('file:saveAs', suggestedName, json),
+  exportBinary: (kind, suggestedName, payload) => ipcRenderer.invoke('export:binary', kind, suggestedName, payload),
   exportFile: (suggestedName, ext, content) => ipcRenderer.invoke('file:export', suggestedName, ext, content),
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
   confirmClose: () => ipcRenderer.send('app:confirm-close'),

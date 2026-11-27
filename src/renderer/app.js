@@ -436,20 +436,45 @@
 
   // ---------------------------------------------------------------- export
   const safeName = (s) => String(s || 'Untitled').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'Untitled';
-  async function doExport(what, ext) {
+  const EXPORT_LABELS = { page: 'page', section: 'section', notebook: 'notebook' };
+  async function doExport(arg) {
+    const [what, ext] = String(arg || '').split(':');
+    if (!EXPORT_LABELS[what] || !['html', 'md', 'txt', 'docx', 'xlsx', 'pdf'].includes(ext)) return;
     captureEditor();
-    let content, name;
+    let nb;
+    let name;
     if (what === 'page') {
       const p = curPage();
       name = safeName(p.title);
-      content = ext === 'html' ? Exporter.pageHtml(p) : Exporter.pageMd(p);
+      nb = { title: p.title || 'Untitled page', sections: [{ name: '', pages: [p] }] };
+    } else if (what === 'section') {
+      const s = curSection();
+      name = safeName(s.name);
+      nb = { title: s.name, sections: [s] };
     } else {
       name = safeName(state.nb.title);
-      content = ext === 'html' ? Exporter.notebookHtml(state.nb) : Exporter.notebookMd(state.nb);
+      nb = state.nb;
     }
-    const r = await api.exportFile(name + '.' + ext, ext, content);
+    toast('Exporting…');
+    let r;
+    try {
+      if (ext === 'html' || ext === 'md') {
+        let content;
+        if (what === 'page') content = ext === 'html' ? Exporter.pageHtml(nb.sections[0].pages[0]) : Exporter.pageMd(nb.sections[0].pages[0]);
+        else content = ext === 'html' ? Exporter.notebookHtml(nb) : Exporter.notebookMd(nb);
+        r = await api.exportFile(name + '.' + ext, ext, content);
+      } else if (ext === 'pdf') {
+        const html = what === 'page' ? Exporter.pageHtml(nb.sections[0].pages[0], { print: true }) : Exporter.notebookHtml(nb, { print: true });
+        r = await api.exportBinary('pdf', name + '.pdf', html);
+      } else {
+        const model = ExportModel.buildModel(nb.title, what, nb.sections);
+        if (ext === 'txt') r = await api.exportFile(name + '.txt', 'txt', ExportModel.modelToText(model));
+        else r = await api.exportBinary(ext, name + '.' + ext, model);
+      }
+    } catch (err) { r = { error: String(err && err.message ? err.message : err) }; }
     if (r && r.error) toast('Export failed: ' + r.error, true);
     else if (r && r.ok) toast('Exported to ' + basename(r.path));
+    else if (r && r.canceled) toast('Export canceled');
   }
 
   // ---------------------------------------------------------------- sections & pages
@@ -912,10 +937,7 @@
         case 'close': cmdClose(); break;
         case 'save': save(false); break;
         case 'saveAs': saveAs(); break;
-        case 'exportPageHtml': doExport('page', 'html'); break;
-        case 'exportPageMd': doExport('page', 'md'); break;
-        case 'exportNbHtml': doExport('notebook', 'html'); break;
-        case 'exportNbMd': doExport('notebook', 'md'); break;
+        case 'export': doExport(arg); break;
         case 'find': $('#search').focus(); $('#search').select(); break;
         case 'newPage': addPage(); break;
         case 'newSection': addSection(); break;

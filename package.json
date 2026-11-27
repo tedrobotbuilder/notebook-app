@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/importer.test.js && node test/real-files.test.js",
+    "test": "node test/importer.test.js && node test/real-files.test.js && node test/export.test.js",
     "dist": "electron-builder --win nsis portable"
   },
   "build": {
@@ -33,6 +33,11 @@
   },
   "devDependencies": {
     "electron": "^45.5.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "jsdom": "^31.0.1"
+  },
+  "dependencies": {
+    "docx": "^9.16.1",
+    "exceljs": "^4.4.0"
   }
 }
